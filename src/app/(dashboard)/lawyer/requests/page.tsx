@@ -74,8 +74,7 @@ export default function ClientRequestsPage() {
         .insert({
           lawyer_id: user.id,
           client_id: clientId,
-          case_id: `CASE-${Date.now()}`,
-          title: 'New Case from Consultation',
+          case_title: 'New Case from Consultation',
           description: 'Case created from accepted consultation request',
           status: 'active',
           case_type: 'General',
@@ -158,21 +157,18 @@ export default function ClientRequestsPage() {
               {/* Issue Description */}
               <div className="mb-4">
                 <h4 className="font-semibold text-black mb-1">Issue Description</h4>
-                <p className="text-gray-700 text-sm">{request.issue_description}</p>
+                <p className="text-gray-700 text-sm whitespace-pre-wrap">{request.message}</p>
               </div>
 
               {/* Preferred Date */}
               <div className="mb-4">
                 <p className="text-sm text-gray-600">
-                  <span className="font-medium text-black">Preferred Date:</span>{' '}
-                  {new Date(request.preferred_date).toLocaleDateString('en-US', {
+                  <span className="font-medium text-black">Requested On:</span>{' '}
+                  {new Date(request.created_at).toLocaleDateString('en-US', {
                     year: 'numeric',
                     month: 'long',
                     day: 'numeric',
                   })}
-                </p>
-                <p className="text-xs text-gray-500 mt-1">
-                  Requested: {new Date(request.created_at).toLocaleDateString()}
                 </p>
               </div>
 

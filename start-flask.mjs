@@ -8,7 +8,7 @@ const FLASK_PORT = process.env.FLASK_PORT || process.env.PORT || '5001';
 
 console.log(`Using FLASK_PORT=${FLASK_PORT}`);
 
-const flaskProcess = spawn('python3', ['flask_api_prod.py', FLASK_PORT], {
+const flaskProcess = spawn('python', ['flask_api_prod.py', FLASK_PORT], {
   cwd: path.join(process.cwd(), 'model'),
   stdio: 'inherit',
   env: Object.assign({}, process.env, { FLASK_PORT })

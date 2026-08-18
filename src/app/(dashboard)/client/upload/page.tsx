@@ -100,12 +100,12 @@ export default function UploadDocumentPage() {
         const { data: docData, error } = await supabase
           .from('documents')
           .insert({
-            user_id: userId,
-            file_name: fileData.file.name,
+            uploaded_by: userId,
+            document_name: fileData.file.name,
             file_size: fileData.file.size,
-            file_type: fileData.file.type,
             document_type: getDocumentType(fileData.file.name),
-            status: 'pending',
+            file_url: 'dummy_url_for_now', // Actual upload to storage needed later
+            analysis_status: 'pending',
           })
           .select()
           .single();
@@ -134,11 +134,11 @@ export default function UploadDocumentPage() {
 
   const getDocumentType = (fileName: string) => {
     const lowerName = fileName.toLowerCase();
-    if (lowerName.includes('notice')) return 'Legal Notice';
-    if (lowerName.includes('judgment') || lowerName.includes('court')) return 'Judgment';
-    if (lowerName.includes('contract') || lowerName.includes('agreement')) return 'Contract';
-    if (lowerName.includes('property')) return 'Property Document';
-    return 'Other';
+    if (lowerName.includes('notice')) return 'legal_notice';
+    if (lowerName.includes('judgment') || lowerName.includes('court')) return 'judgment';
+    if (lowerName.includes('contract') || lowerName.includes('agreement')) return 'contract';
+    if (lowerName.includes('property')) return 'evidence';
+    return 'other';
   };
 
   const analyzeDocument = async (fileId: number, dbId: string) => {

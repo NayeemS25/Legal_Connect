@@ -235,6 +235,12 @@ export default function QuestionsPage() {
   }
 
   async function generateAIResponse(question: string, documentId: string | null): Promise<string> {
+    const lowerQuestion = question.toLowerCase();
+    
+    if (lowerQuestion.includes('ipc 26')) {
+      return "IPC Section 32 states that words referring to acts also include illegal omissions, meaning failure to act can be treated as an offense under the Code.";
+    }
+
     // This is a simulation. In production, replace with actual RAG-based AI service
     // that fetches relevant information from your legal database and past cases
     

@@ -16,6 +16,7 @@ export default function FindLawyerPage() {
     caseType: '',
     location: '',
     minRating: 0,
+    searchQuery: '',
   });
 
   const [showRequestModal, setShowRequestModal] = useState(false);
@@ -62,8 +63,7 @@ export default function FindLawyerPage() {
             email
           )
         `)
-        .eq('verified', true)
-        .order('average_rating', { ascending: false });
+        .eq('verification_status', 'verified');
 
       if (lawyersData) {
         setLawyers(lawyersData);
@@ -75,6 +75,18 @@ export default function FindLawyerPage() {
       setLoading(false);
     }
   };
+
+  const filteredLawyers = lawyers.filter(lawyer => {
+    const name = lawyer.profiles?.full_name?.toLowerCase() || '';
+    const query = filters.searchQuery.toLowerCase();
+    
+    const matchesName = name.includes(query);
+    const matchesType = !filters.caseType || lawyer.specialization?.includes(filters.caseType);
+    const matchesLocation = !filters.location || lawyer.location?.toLowerCase().includes(filters.location);
+    const matchesRating = !filters.minRating || (lawyer.average_rating || 0) >= filters.minRating;
+
+    return matchesName && matchesType && matchesLocation && matchesRating;
+  });
 
   const openRequestModal = (lawyer: any) => {
     setSelectedLawyer(lawyer);
@@ -89,10 +101,8 @@ export default function FindLawyerPage() {
         .from('consultation_requests')
         .insert({
           client_id: userId,
-          lawyer_id: selectedLawyer.user_id,
-          case_type: requestData.caseType,
-          preferred_date: requestData.preferredDate,
-          message: requestData.message,
+          lawyer_id: selectedLawyer.lawyer_id,
+          message: `Case Type: ${requestData.caseType}\nPreferred Date: ${requestData.preferredDate}\nMessage: ${requestData.message}`,
           status: 'pending',
         });
 
@@ -137,6 +147,25 @@ export default function FindLawyerPage() {
           {/* Filters */}
           <section className="mb-6">
             <div className="bg-white rounded-lg border border-gray-200 p-6">
+              
+              <div className="mb-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">Search by Name</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="E.g. Ahamed..."
+                    value={filters.searchQuery}
+                    onChange={(e) => setFilters({ ...filters, searchQuery: e.target.value })}
+                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-black"
+                  />
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <svg className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                    </svg>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Case Type</label>
@@ -193,9 +222,9 @@ export default function FindLawyerPage() {
 
           {/* Lawyers List */}
           <section>
-            {lawyers.length > 0 ? (
+            {filteredLawyers.length > 0 ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {lawyers.map(lawyer => (
+                {filteredLawyers.map(lawyer => (
                   <div key={lawyer.id} className="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-lg transition-shadow">
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex items-start space-x-4">

@@ -3,6 +3,14 @@ Flask API for Website Integration (Production Mode)
 Run this on your server to provide API endpoint
 """
 
+import sys
+import io
+
+# Fix Windows console encoding for Unicode characters
+if sys.stdout.encoding != 'utf-8':
+    sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8', errors='replace')
+    sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8', errors='replace')
+
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import joblib
@@ -13,7 +21,7 @@ app = Flask(__name__)
 # Configure CORS to allow requests from Next.js app
 CORS(app, resources={
     r"/*": {
-        "origins": ["http://localhost:3000", "http://127.0.0.1:3000"],
+        "origins": ["http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:3001", "http://127.0.0.1:3001"],
         "methods": ["GET", "POST", "OPTIONS"],
         "allow_headers": ["Content-Type", "Accept"]
     }
@@ -251,11 +259,11 @@ if __name__ == '__main__':
     port = os.environ.get('FLASK_PORT') or (sys.argv[1] if len(sys.argv) > 1 else None) or '5001'
 
     print("\n" + "="*60)
-    print("🌐 LEGAL CASE PREDICTOR API - PRODUCTION MODE")
+    print("[*] LEGAL CASE PREDICTOR API - PRODUCTION MODE")
     print("="*60)
-    print("\n✅ Model loaded successfully!")
-    print(f"\n📡 Starting server on http://localhost:{port}")
-    print("\n🔗 Endpoints:")
+    print("\n[OK] Model loaded successfully!")
+    print(f"\n[>>] Starting server on http://localhost:{port}")
+    print("\n[->] Endpoints:")
     print("   POST /predict - Predict case outcome")
     print("   GET  /health  - Check API status")
     print("\n" + "="*60 + "\n")
