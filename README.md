@@ -27,6 +27,7 @@
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
 - [License](#license)
+<img width="678" height="452" alt="image" src="https://github.com/user-attachments/assets/46bf6aaa-f8d8-4c97-844a-7d013963e5df" />
 
 ## Overview
 
