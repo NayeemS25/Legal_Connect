@@ -170,6 +170,10 @@ export default function QuestionsPage() {
     if (!inputMessage.trim() || isSending) return;
 
     const userMessage = inputMessage.trim();
+    // Typing the name of an uploaded document attaches it, like the paperclip does.
+    const attached =
+      documents.find(d => d.id === selectedDocument) ??
+      documents.find(d => userMessage.toLowerCase().includes(d.document_name.toLowerCase()));
     setInputMessage('');
     setIsSending(true);
 
@@ -179,10 +183,8 @@ export default function QuestionsPage() {
       type: 'user',
       content: userMessage,
       timestamp: new Date(),
-      document_id: selectedDocument || undefined,
-      document_name: selectedDocument 
-        ? documents.find(d => d.id === selectedDocument)?.document_name 
-        : undefined,
+      document_id: attached?.id,
+      document_name: attached?.document_name,
     };
     setMessages((prev) => [...prev, tempUserMessage]);
 
@@ -190,7 +192,7 @@ export default function QuestionsPage() {
       const { id, answer } = await postJson<{ id: string; answer: string }>('/api/chat', {
         question: userMessage,
         sessionId,
-        documentId: selectedDocument,
+        documentId: attached?.id ?? null,
       });
       setMessages((prev) => [...prev, { id: `${id}-ai`, type: 'ai', content: answer, timestamp: new Date() }]);
 

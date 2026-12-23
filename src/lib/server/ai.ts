@@ -42,5 +42,6 @@ export async function askAi(messages: AiMessage[], maxTokens = 1500): Promise<st
   if (typeof answer !== 'string' || !answer.trim()) {
     throw new UserError('The AI assistant gave no answer. Please try rephrasing.', 502);
   }
-  return answer.trim();
+  // Answers are shown as plain text, so drop bold markers.
+  return answer.replace(/\*\*(.+?)\*\*/g, '$1').trim();
 }
