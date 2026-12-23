@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
 import { openFile } from '@/lib/api';
-import { COMMON_NEEDS } from '@/lib/lawyers';
 import { supabase } from '@/lib/supabase';
 import type { CaseInsight, ConsultationRequest, Document } from '@/types/database';
 
@@ -176,21 +175,6 @@ export default function ClientDashboard() {
         <DashboardHeader userName={userName} />
         
         <main className="p-4 md:p-8">
-          {/* Lawyer search */}
-          <section className="bg-black text-white rounded-lg p-6 mb-8">
-            <h1 className="text-2xl font-bold mb-1">What do you need a lawyer for?</h1>
-            <p className="text-gray-300 mb-4">Describe your problem and compare lawyers who have handled similar cases.</p>
-            <form action="/client/lawyers" role="search" className="flex flex-col sm:flex-row gap-3 mb-4">
-              <input name="q" type="search" required maxLength={300} aria-label="Describe your problem" placeholder="For example: divorce lawyer in Mumbai" className="flex-1 min-w-0 px-4 py-3 rounded-lg bg-white text-black focus:outline-none focus:ring-2 focus:ring-gray-400" />
-              <button className="bg-white text-black font-semibold px-8 py-3 rounded-lg hover:bg-gray-200">Find a lawyer</button>
-            </form>
-            <div className="flex flex-wrap gap-2">
-              {COMMON_NEEDS.slice(0, 6).map(need => (
-                <Link key={need} href={`/client/lawyers?q=${encodeURIComponent(need)}`} className="px-3 py-1.5 rounded-full border border-gray-600 text-sm hover:border-white">{need}</Link>
-              ))}
-            </div>
-          </section>
-
           {/* Welcome Panel */}
           <section className="mb-8">
             <div className="bg-white rounded-lg border border-gray-200 p-6">
