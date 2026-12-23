@@ -19,7 +19,7 @@ export default function PrivacyPage() {
         ['Who can see it', [
           'Your documents, questions and analysis are visible only to you. Your email address and phone number are not shown to other users.',
           'When you request a consultation, that lawyer sees your name, your request and your messages.',
-          'A verified lawyer’s name, professional details, bar registration number and average rating are shown to signed-in users. Lawyers can read the ratings and reviews they receive.',
+          'A verified lawyer’s name, photo, professional details, case history, bar registration number and ratings are shown to signed-in users. Your reviews appear there without your name, but the lawyer may be able to tell who wrote them.',
           'Files added to the research library can be read by every researcher.',
         ]],
         ['AI services', [

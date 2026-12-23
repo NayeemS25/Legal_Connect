@@ -15,7 +15,7 @@ export default function TermsPage() {
         ]],
         ['Lawyers on Legal Connect', [
           'We check the bar registration details lawyers give us before listing them, but we do not guarantee the quality or result of their work. Any agreement about advice or fees is between you and the lawyer.',
-          'Lawyers must give accurate details and follow the Bar Council of India rules.',
+          'Lawyers must give accurate details and follow the Bar Council of India rules. They write their own case history and must not reveal confidential information. We do not check it, and past results do not guarantee future ones.',
         ]],
         ['Your account', [
           'Give accurate information, keep your password private and use only your own account. You must be at least 18.',

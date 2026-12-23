@@ -187,6 +187,7 @@ function ConsultationModal({ consultation, viewer, userId, onChange, onClose }: 
           <div>
             <h3 id="consultation-title" className="text-2xl font-bold text-black">{otherName(consultation, viewer)}</h3>
             <p className="text-gray-600">{consultation.case_type || 'Consultation'} · requested {formatDate(consultation.created_at)}</p>
+            {viewer === 'client' && <Link href={`/client/lawyers/${consultation.lawyer_id}`} className="text-sm font-medium text-black underline">View lawyer profile</Link>}
           </div>
           <button onClick={onClose} aria-label="Close" className="text-gray-500 hover:text-gray-700 text-2xl leading-none px-2">×</button>
         </div>
@@ -401,6 +402,7 @@ function RatingForm({ consultation }: { consultation: ConsultationDetails }) {
             placeholder="What went well? (optional)"
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-black text-black mb-3"
           />
+          <p className="text-xs text-gray-500 mb-3">Your rating and review appear on the lawyer&apos;s profile without your name. Leave out private details.</p>
           {error && <div className="mb-3"><ErrorNote>{error}</ErrorNote></div>}
           <button onClick={submit} disabled={!rating} className="w-full bg-black text-white py-2 rounded-lg hover:bg-gray-800 disabled:opacity-50">
             Submit rating

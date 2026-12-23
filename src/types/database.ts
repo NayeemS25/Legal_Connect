@@ -6,6 +6,7 @@ export type VerificationStatus = 'pending' | 'verified' | 'rejected';
 export type ConsultationStatus = 'pending' | 'accepted' | 'rejected' | 'completed';
 export type DocumentType = 'legal_notice' | 'judgment' | 'contract' | 'property' | 'evidence' | 'other';
 export type AnalysisStatus = 'pending' | 'processing' | 'completed' | 'failed';
+export type CaseOutcome = 'won' | 'partly_won' | 'settled' | 'advised' | 'lost';
 export type InsightType = 'prediction' | 'precedent' | 'recommendation' | 'analysis';
 export type NotificationType = 'case_update' | 'message' | 'consultation' | 'rating' | 'system';
 
@@ -33,6 +34,8 @@ export interface LawyerProfile {
   consultation_fee?: number;
   location?: string;
   bio?: string;
+  headline?: string | null;
+  education?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -121,7 +124,29 @@ export interface LawyerDirectoryEntry {
   bio: string | null;
   average_rating: number;
   total_reviews: number;
+  headline: string | null;
+  education: string | null;
+  is_demo: boolean;
+  profile_picture: string | null;
+  resolved_cases: Record<string, number>; // by practice area
+  completed_here: number;
 }
+
+// A past case a lawyer lists on their own profile.
+export interface LawyerCase {
+  id: string;
+  lawyer_id: string;
+  title: string;
+  case_type: string;
+  outcome: CaseOutcome;
+  court: string | null;
+  year: number;
+  summary: string | null;
+  created_at: string;
+}
+
+// Row of the lawyer_reviews view: no client details.
+export type LawyerReview = Pick<Rating, 'id' | 'lawyer_id' | 'rating' | 'created_at'> & { review: string | null };
 
 export interface Rating {
   id: string;

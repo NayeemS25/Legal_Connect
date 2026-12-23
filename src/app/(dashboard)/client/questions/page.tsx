@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
+import { findAreas } from '@/lib/lawyers';
 import { supabase } from '@/lib/supabase';
 import { postJson } from '@/lib/api';
 import { errorMessage } from '@/lib/utils';
@@ -216,8 +217,9 @@ export default function QuestionsPage() {
       return;
     }
 
-    // Navigate to find lawyer page with context
-    router.push('/client/lawyers?escalated=true');
+    // Search for lawyers who handle what was just asked about
+    const lastQuestion = messages.findLast(m => m.type === 'user')?.content.slice(0, 300) ?? '';
+    router.push(findAreas(lastQuestion).length ? `/client/lawyers?q=${encodeURIComponent(lastQuestion)}` : '/client/lawyers');
   }
 
   function handleNewChat() {

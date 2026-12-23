@@ -17,7 +17,7 @@ export default function Home() {
                 Simplifying Legal Research & Connecting Lawyers, Clients, and Researchers
               </h1>
               <p className="text-lg md:text-xl text-gray-600 mb-8">
-                Understand legal documents, ask an AI assistant, and reach verified lawyers in one place
+                Describe your problem, compare verified lawyers by the cases they have handled, and message them directly
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link

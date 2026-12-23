@@ -12,7 +12,13 @@ This directory contains the database schema for Legal Connect.
 
 4. **Run the SQL** to create all tables, indexes, RLS policies, and triggers
 
-Run `schema.sql` first, then `part2.sql`.
+Run `schema.sql` first, then `part2.sql`, then `part3.sql`. Don't run `schema.sql` again after `part3.sql`.
+
+For testing, `demo_lawyers.sql` adds 20 fictional lawyers. Set your own password in the file before you run it, and remove them before real clients use the site:
+
+```sql
+delete from auth.users where email like 'demo.lawyer__@example.com';
+```
 
 ## Verifying a lawyer
 

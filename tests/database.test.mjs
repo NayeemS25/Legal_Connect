@@ -1,9 +1,11 @@
-import { PGlite } from '@electric-sql/pglite'; import fs from 'fs';
+import { PGlite } from '@electric-sql/pglite'; import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'; import fs from 'fs';
 // Runs both SQL files on a throwaway in-memory Postgres and checks the security rules.
-const db=new PGlite(); let pass=0,fail=0;
+const db=new PGlite({extensions:{pgcrypto}}); let pass=0,fail=0;
 await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
 create schema auth; create schema storage; grant usage on schema auth,storage,public to anon,authenticated,service_role;
-create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb);
+create schema extensions; create extension pgcrypto schema extensions;
+create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb,instance_id uuid,aud text,role text,encrypted_password text,email_confirmed_at timestamptz,raw_app_meta_data jsonb,created_at timestamptz,updated_at timestamptz,confirmation_token text,recovery_token text,email_change text,email_change_token_new text);
+create table auth.identities(id uuid default gen_random_uuid(),provider_id text,user_id uuid references auth.users on delete cascade,identity_data jsonb,provider text,last_sign_in_at timestamptz,created_at timestamptz,updated_at timestamptz);
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.uid',true),'')::uuid$$;
 create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt',true),''),'{}')::jsonb$$;
 create table storage.buckets(id text primary key,name text,public bool,file_size_limit bigint,allowed_mime_types text[]);
@@ -14,6 +16,7 @@ const id=n=>`00000000-0000-0000-0000-00000000000${n}`; const [C,L,X,R,OLD,L2]=[1
 await db.query(`insert into auth.users values($1,'old@x','{"role":"lawyer"}')`,[OLD]);
 const sql=fs.readFileSync(new URL('../database/schema.sql',import.meta.url),'utf8'); await db.exec(sql); await db.exec(sql);
 const sql2=fs.readFileSync(new URL('../database/part2.sql',import.meta.url),'utf8'); await db.exec(sql2); await db.exec(sql2);
+const sql3=fs.readFileSync(new URL('../database/part3.sql',import.meta.url),'utf8'); await db.exec(sql3); await db.exec(sql3);
 console.log('schemas applied twice without error');
 const add=(i,e,m)=>db.query('insert into auth.users values($1,$2,$3)',[i,e,JSON.stringify(m)]);
 await add(C,'c@x',{role:'client',full_name:'Cli'});await add(L,'l@x',{role:'lawyer',full_name:'Law'});await add(X,'x@x',{role:'admin',full_name:''});await add(R,'r@x',{role:'researcher',full_name:'Res'});await add(L2,'l2@x',{role:'lawyer',full_name:'Unv'});
@@ -83,4 +86,23 @@ await jwt({amr:[{method:'password',timestamp:now-3600}]}); await denied('delete 
 await jwt({amr:[{method:'recovery',timestamp:now}]}); await denied('delete via recovery link only',C);
 await jwt({amr:[{method:'password',timestamp:now-5}]}); await ok('delete after password',async()=>{await as(X,'select delete_my_account()');return (await db.query(`select 1 from profiles where id='${X}'`)).rows.length==0&&(await db.query(`select 1 from profiles where id='${C}'`)).rows.length==1});
 await ok('deleting user cascades',async()=>{await db.exec(`delete from auth.users where id='${C}'`);return (await db.query('select * from documents')).rows.length==0});
-console.log(`${pass} passed, ${fail} failed`);process.exit(fail||pass<70?1:0)
+// Part 3: case history, reviews, photos and demo lawyers
+const lc='insert into lawyer_cases(lawyer_id,title,case_type,outcome,year) values($1,$2,$3,$4,2024)';
+await db.exec(`update lawyer_profiles set verification_status='verified' where user_id='${L}'; update lawyer_profiles set verification_status='pending' where user_id='${L2}'`);
+await ok('lawyer adds cases',async()=>{for(const [t,o] of [['Divorce case one','won'],['Divorce case two','settled'],['Divorce case three','lost']])await as(L,lc,[L,t,'Family Law',o])});
+await deny('case for another lawyer',L,lc,[L2,'Forged case','Family Law','won']); await deny('researcher adds case',R,lc,[R,'Not a lawyer','Family Law','won']);
+await as(L2,lc,[L2,'Hidden case','Family Law','won']);
+await ok('others see only verified lawyers cases',async()=>await n(R,'select * from lawyer_cases')==3); await ok('own cases visible while pending',async()=>await n(L2,`select * from lawyer_cases where lawyer_id='${L2}'`)==1);
+await deny('delete other lawyers case',L2,`delete from lawyer_cases where lawyer_id='${L}'`); await deny('anon reads cases',null,'select * from lawyer_cases'); await deny('anon reads directory',null,'select * from lawyer_directory'); await deny('anon reads reviews',null,'select * from lawyer_reviews');
+await ok('directory counts resolved cases only',async()=>(await as(R,'select * from lawyer_directory')).rows[0].resolved_cases['Family Law']===2);
+await ok('reviews carry no client identity',async()=>!('client_id' in ((await as(R,'select * from lawyer_reviews')).rows[0]??{})));
+await ok('lawyer edits headline',async()=>(await as(L,`update lawyer_profiles set headline='h',education='e' where user_id='${L}'`)).affectedRows==1); await deny('lawyer edits demo flag',L,`update lawyer_profiles set is_demo=true where user_id='${L}'`);
+await as(L,file,['avatars',L+'/p.jpg']); await as(L2,file,['avatars',L2+'/p.jpg']);
+await ok('only verified lawyer photo is visible',async()=>await n(R,`select * from storage.objects where bucket_id='avatars'`)==1);
+const demo=fs.readFileSync(new URL('../database/demo_lawyers.sql',import.meta.url),'utf8');
+await ok('demo file refuses the default password',async()=>{try{await db.exec(demo)}catch(e){return /Set demo_password/.test(e.message)}return false});
+const ready=demo.replace(":= 'CHANGE-ME'",":= 'a-test-password'"); await db.exec(ready); await db.exec(ready);
+await ok('20 marked demo lawyers, no duplicates',async()=>{const r=(await as(R,'select * from lawyer_directory where is_demo')).rows;return r.length==20&&r.every(x=>x.bar_registration_number.startsWith('DEMO-')&&x.headline&&Object.keys(x.resolved_cases).length)});
+await ok('demo password works',async()=>(await db.query(`select 1 from auth.users where email like 'demo.lawyer%' and encrypted_password=extensions.crypt('a-test-password',encrypted_password)`)).rows.length==20);
+await db.exec(`delete from auth.users where email like 'demo.lawyer__@example.com'`); await ok('demo lawyers can be removed',async()=>await n(R,'select * from lawyer_directory where is_demo')==0&&(await db.query('select * from lawyer_cases')).rows.length==4);
+console.log(`${pass} passed, ${fail} failed`);process.exit(fail||pass<90?1:0)

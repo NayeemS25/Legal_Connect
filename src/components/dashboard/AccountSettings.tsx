@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import type { UserRole } from '@/types/database';
 import { DashboardHeader } from './DashboardHeader';
+import { CaseHistory } from './CaseHistory';
 import { LawyerDetailsForm } from './LawyerDetailsForm';
 import { Sidebar } from './Sidebar';
 import { supabase } from '@/lib/supabase';
@@ -328,7 +329,12 @@ export function AccountSettings({ role }: { role: UserRole }) {
           </section>
 
           {/* Profile Tab */}
-          {activeTab === 'profile' && role === 'lawyer' && <LawyerDetailsForm userId={userId} />}
+          {activeTab === 'profile' && role === 'lawyer' && (
+            <>
+              <LawyerDetailsForm userId={userId} />
+              <CaseHistory userId={userId} />
+            </>
+          )}
           {activeTab === 'profile' && (
             <section className="max-w-2xl">
               <div className="bg-white rounded-lg border border-gray-200 p-6">

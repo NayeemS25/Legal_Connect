@@ -4,8 +4,8 @@ Helps people in India understand legal documents and reach verified lawyers. Bui
 
 | Role | What they can do |
 |---|---|
-| Client | Store documents, pull out key facts, ask the AI assistant, find lawyers, request consultations, message and rate |
-| Lawyer | Edit a professional profile, accept requests, message clients, see ratings |
+| Client | Store documents, pull out key facts, ask the AI assistant, find lawyers by problem and past cases, request consultations, message and rate |
+| Lawyer | Build a public profile with a case history, accept requests, message clients, see ratings |
 | Researcher | Share a document library, analyse pasted text |
 
 ## Set up
@@ -13,7 +13,7 @@ Helps people in India understand legal documents and reach verified lawyers. Bui
 Needs Node.js 22.18 or newer.
 
 1. `npm install`
-2. Create a project at [supabase.com](https://supabase.com). In **SQL Editor**, run `database/schema.sql`, then `database/part2.sql`.
+2. Create a project at [supabase.com](https://supabase.com). In **SQL Editor**, run `database/schema.sql`, then `part2.sql`, then `part3.sql`. For test data, see `demo_lawyers.sql` in `database/README.md`.
 3. Copy `.env.example` to `.env.local` and fill in the two Supabase values.
 4. In Supabase, open **Authentication -> URL Configuration**. Set **Site URL** to your address (such as `http://localhost:3000`) and add the same address followed by `/**` to **Redirect URLs**.
 5. `npm run dev`
@@ -44,6 +44,8 @@ GitHub Actions runs the same checks on every push.
 ## Before you launch
 
 - Have a lawyer review `/privacy` and `/terms`. They are drafts.
+- Remove the demo lawyers (see `database/README.md`).
+- Ask a lawyer whether public case results and client reviews fit the Bar Council of India's advertising rules.
 - Set `NEXT_PUBLIC_CONTACT_EMAIL`.
 - Add your own SMTP service in Supabase. The built-in email is for testing and sends only a few messages an hour.
 - Set the same environment variables on your host, and add the live address to the Supabase URL settings.
