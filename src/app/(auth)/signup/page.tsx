@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { MIN_PASSWORD_LENGTH, errorMessage } from "@/lib/utils";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -27,6 +28,12 @@ export default function SignupPage() {
     // Validation
     if (formData.password !== formData.confirmPassword) {
       setError('Passwords do not match');
+      setLoading(false);
+      return;
+    }
+
+    if (formData.password.length < MIN_PASSWORD_LENGTH) {
+      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
       setLoading(false);
       return;
     }
@@ -58,8 +65,8 @@ export default function SignupPage() {
           router.push('/login');
         }, 2000);
       }
-    } catch (err: any) {
-      setError(err.message || 'An error occurred during signup');
+    } catch (err) {
+      setError(errorMessage(err, 'An error occurred during signup'));
     } finally {
       setLoading(false);
     }
@@ -94,7 +101,7 @@ export default function SignupPage() {
 
         {success && (
           <div className="bg-green-50 border border-green-200 text-green-600 px-4 py-3 rounded-lg text-sm">
-            Account created successfully! Redirecting to login...
+            Account created! Check your email to confirm it, then sign in. Redirecting to login...
           </div>
         )}
 
@@ -194,9 +201,9 @@ export default function SignupPage() {
             />
             <label htmlFor="terms" className="ml-2 block text-sm text-gray-900">
               I agree to the{" "}
-              <a href="#" className="text-black hover:text-gray-700">
-                Terms and Conditions
-              </a>
+              <Link href="/terms" target="_blank" className="text-black underline hover:text-gray-700">Terms</Link>
+              {" "}and{" "}
+              <Link href="/privacy" target="_blank" className="text-black underline hover:text-gray-700">Privacy Policy</Link>
             </label>
           </div>
 

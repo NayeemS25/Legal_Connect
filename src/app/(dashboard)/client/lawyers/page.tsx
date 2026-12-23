@@ -1,37 +1,39 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
 import { supabase } from '@/lib/supabase';
+import type { LawyerDirectoryEntry } from '@/types/database';
+
+const NO_FILTERS = { caseType: '', location: '', minRating: 0 };
+
+// Spellings to match in the free-text location of each lawyer.
+const LOCATION_NAMES: Record<string, string[]> = {
+  mumbai: ['mumbai', 'bombay'],
+  delhi: ['delhi'],
+  bangalore: ['bangalore', 'bengaluru'],
+  ahmedabad: ['ahmedabad'],
+};
 
 export default function FindLawyerPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState('');
   const [userId, setUserId] = useState('');
-  const [lawyers, setLawyers] = useState<any[]>([]);
-  const [filters, setFilters] = useState({
-    caseType: '',
-    location: '',
-    minRating: 0,
-    searchQuery: '',
-  });
+  const [lawyers, setLawyers] = useState<LawyerDirectoryEntry[]>([]);
+  const [filters, setFilters] = useState(NO_FILTERS);
 
   const [showRequestModal, setShowRequestModal] = useState(false);
-  const [selectedLawyer, setSelectedLawyer] = useState<any>(null);
+  const [selectedLawyer, setSelectedLawyer] = useState<LawyerDirectoryEntry | null>(null);
   const [requestData, setRequestData] = useState({
     caseType: '',
     preferredDate: '',
     message: '',
   });
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       
@@ -52,18 +54,11 @@ export default function FindLawyerPage() {
         setUserName(profile.full_name || user.email?.split('@')[0] || 'User');
       }
 
-      // Fetch lawyer profiles
+      // Only verified lawyers appear in this view
       const { data: lawyersData } = await supabase
-        .from('lawyer_profiles')
-        .select(`
-          *,
-          profiles (
-            id,
-            full_name,
-            email
-          )
-        `)
-        .eq('verification_status', 'verified');
+        .from('lawyer_directory')
+        .select('*')
+        .order('average_rating', { ascending: false });
 
       if (lawyersData) {
         setLawyers(lawyersData);
@@ -74,21 +69,13 @@ export default function FindLawyerPage() {
       console.error('Error fetching lawyers:', error);
       setLoading(false);
     }
-  };
+  }, [router]);
 
-  const filteredLawyers = lawyers.filter(lawyer => {
-    const name = lawyer.profiles?.full_name?.toLowerCase() || '';
-    const query = filters.searchQuery.toLowerCase();
-    
-    const matchesName = name.includes(query);
-    const matchesType = !filters.caseType || lawyer.specialization?.includes(filters.caseType);
-    const matchesLocation = !filters.location || lawyer.location?.toLowerCase().includes(filters.location);
-    const matchesRating = !filters.minRating || (lawyer.average_rating || 0) >= filters.minRating;
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
-    return matchesName && matchesType && matchesLocation && matchesRating;
-  });
-
-  const openRequestModal = (lawyer: any) => {
+  const openRequestModal = (lawyer: LawyerDirectoryEntry) => {
     setSelectedLawyer(lawyer);
     setShowRequestModal(true);
   };
@@ -101,9 +88,10 @@ export default function FindLawyerPage() {
         .from('consultation_requests')
         .insert({
           client_id: userId,
-          lawyer_id: selectedLawyer.lawyer_id,
-          message: `Case Type: ${requestData.caseType}\nPreferred Date: ${requestData.preferredDate}\nMessage: ${requestData.message}`,
-          status: 'pending',
+          lawyer_id: selectedLawyer.user_id,
+          case_type: requestData.caseType || null,
+          preferred_date: requestData.preferredDate || null,
+          message: requestData.message,
         });
 
       if (error) throw error;
@@ -117,11 +105,17 @@ export default function FindLawyerPage() {
     }
   };
 
+  const filteredLawyers = lawyers.filter(lawyer =>
+    (!filters.caseType || lawyer.specialization.some(s => s.toLowerCase().includes(filters.caseType))) &&
+    (!filters.location || LOCATION_NAMES[filters.location].some(name => lawyer.location?.toLowerCase().includes(name))) &&
+    lawyer.average_rating >= filters.minRating
+  );
+
   if (loading) {
     return (
       <div className="flex min-h-screen bg-gray-50">
         <Sidebar role="client" />
-        <div className="flex-1 ml-64 flex items-center justify-center">
+        <div className="flex-1 min-w-0 md:ml-64 flex items-center justify-center">
           <div className="text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black mx-auto mb-4"></div>
             <p className="text-gray-600">Loading lawyers...</p>
@@ -135,10 +129,10 @@ export default function FindLawyerPage() {
     <div className="flex min-h-screen bg-gray-50">
       <Sidebar role="client" />
       
-      <div className="flex-1 ml-64">
+      <div className="flex-1 min-w-0 md:ml-64">
         <DashboardHeader userName={userName} />
         
-        <main className="p-8">
+        <main className="p-4 md:p-8">
           <div className="mb-6">
             <h1 className="text-3xl font-bold text-black mb-2">Find a Lawyer</h1>
             <p className="text-gray-600">Discover and connect with verified lawyers across India</p>
@@ -147,25 +141,6 @@ export default function FindLawyerPage() {
           {/* Filters */}
           <section className="mb-6">
             <div className="bg-white rounded-lg border border-gray-200 p-6">
-              
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">Search by Name</label>
-                <div className="relative">
-                  <input
-                    type="text"
-                    placeholder="E.g. Ahamed..."
-                    value={filters.searchQuery}
-                    onChange={(e) => setFilters({ ...filters, searchQuery: e.target.value })}
-                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-black"
-                  />
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <svg className="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                    </svg>
-                  </div>
-                </div>
-              </div>
-
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Case Type</label>
@@ -212,8 +187,12 @@ export default function FindLawyerPage() {
                 </div>
 
                 <div className="flex items-end">
-                  <button className="w-full bg-black text-white px-6 py-2 rounded-lg hover:bg-gray-800 transition-colors">
-                    Apply Filters
+                  <button
+                    type="button"
+                    onClick={() => setFilters(NO_FILTERS)}
+                    className="w-full border-2 border-black text-black px-6 py-2 rounded-lg hover:bg-gray-50 transition-colors"
+                  >
+                    Clear Filters
                   </button>
                 </div>
               </div>
@@ -229,11 +208,11 @@ export default function FindLawyerPage() {
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex items-start space-x-4">
                         <div className="w-16 h-16 bg-black text-white rounded-full flex items-center justify-center text-xl font-bold">
-                          {(lawyer.profiles?.full_name || 'L').charAt(0)}
+                          {(lawyer.full_name || 'L').charAt(0)}
                         </div>
                         <div>
-                          <h3 className="text-lg font-bold text-black">{lawyer.profiles?.full_name || 'Lawyer'}</h3>
-                          <p className="text-gray-600">{lawyer.specialization}</p>
+                          <h3 className="text-lg font-bold text-black">{lawyer.full_name || 'Lawyer'}</h3>
+                          <p className="text-gray-600">{lawyer.specialization.join(', ')}</p>
                           <p className="text-sm text-gray-500">{lawyer.location || 'Location not specified'}</p>
                         </div>
                       </div>
@@ -242,30 +221,28 @@ export default function FindLawyerPage() {
                           <svg className="w-5 h-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
                             <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
                           </svg>
-                          <span className="font-bold text-black">{lawyer.average_rating?.toFixed(1) || '0.0'}</span>
+                          <span className="font-bold text-black">{lawyer.total_reviews > 0 ? lawyer.average_rating.toFixed(1) : 'New'}</span>
                         </div>
-                        <p className="text-xs text-gray-500">({lawyer.total_reviews || 0} reviews)</p>
+                        <p className="text-xs text-gray-500">({lawyer.total_reviews} {lawyer.total_reviews === 1 ? 'review' : 'reviews'})</p>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-4 mb-4 py-4 border-y border-gray-200">
+                    <div className="grid grid-cols-2 gap-4 mb-4 py-4 border-y border-gray-200">
                       <div className="text-center">
                         <p className="text-2xl font-bold text-black">{lawyer.years_of_experience || 0}</p>
                         <p className="text-xs text-gray-600">Years Exp.</p>
                       </div>
                       <div className="text-center">
-                        <p className="text-2xl font-bold text-black">{lawyer.total_cases || 0}</p>
-                        <p className="text-xs text-gray-600">Cases</p>
-                      </div>
-                      <div className="text-center">
-                        <p className="text-2xl font-bold text-black">{lawyer.success_rate || 0}%</p>
-                        <p className="text-xs text-gray-600">Success</p>
+                        <p className="text-2xl font-bold text-black">
+                          {lawyer.consultation_fee === null ? '—' : `₹${lawyer.consultation_fee.toLocaleString('en-IN')}`}
+                        </p>
+                        <p className="text-xs text-gray-600">Consultation Fee</p>
                       </div>
                     </div>
 
                     <div className="mb-4">
                       <p className="text-sm text-gray-600">
-                        <span className="font-medium text-black">Bar License:</span> {lawyer.bar_license_number || 'N/A'}
+                        <span className="font-medium text-black">Bar License:</span> {lawyer.bar_registration_number || 'N/A'}
                       </p>
                     </div>
 
@@ -284,17 +261,17 @@ export default function FindLawyerPage() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                 </svg>
                 <h3 className="text-lg font-semibold text-gray-900 mb-2">No lawyers found</h3>
-                <p className="text-gray-600">Try adjusting your filters</p>
+                <p className="text-gray-600">{lawyers.length > 0 ? 'Try adjusting your filters' : 'No verified lawyers have joined yet. Please check back soon.'}</p>
               </div>
             )}
           </section>
 
           {/* Request Modal */}
           {showRequestModal && selectedLawyer && (
-            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
               <div className="bg-white rounded-lg p-8 max-w-md w-full mx-4">
                 <h3 className="text-2xl font-bold text-black mb-4">Request Consultation</h3>
-                <p className="text-gray-600 mb-6">Send a consultation request to {selectedLawyer.name}</p>
+                <p className="text-gray-600 mb-6">Send a consultation request to {selectedLawyer.full_name}</p>
 
                 <div className="space-y-4">
                   <div>

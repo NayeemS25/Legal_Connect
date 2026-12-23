@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   title: "Legal Connect - AI-Powered Legal Research Platform",
   description: "Simplifying Legal Research & Connecting Lawyers, Clients, and Researchers with AI-powered tools",
   icons: {
-    icon: "/image.png",
+    icon: "/logo.png",
   },
 };
 
@@ -26,7 +26,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en">
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >

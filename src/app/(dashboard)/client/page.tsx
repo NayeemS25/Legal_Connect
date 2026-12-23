@@ -1,21 +1,42 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
+import { openFile } from '@/lib/api';
 import { supabase } from '@/lib/supabase';
+import type { CaseInsight, ConsultationRequest, Document } from '@/types/database';
+
+interface Activity {
+  id: string;
+  action: string;
+  time: string;
+  type: string;
+}
+
+const getRelativeTime = (timestamp: string) => {
+  const date = new Date(timestamp);
+  const now = new Date();
+  const diffInMs = now.getTime() - date.getTime();
+  const diffInMins = Math.floor(diffInMs / 60000);
+  const diffInHours = Math.floor(diffInMs / 3600000);
+  const diffInDays = Math.floor(diffInMs / 86400000);
+
+  if (diffInMins < 60) return `${diffInMins} min${diffInMins !== 1 ? 's' : ''} ago`;
+  if (diffInHours < 24) return `${diffInHours} hour${diffInHours !== 1 ? 's' : ''} ago`;
+  return `${diffInDays} day${diffInDays !== 1 ? 's' : ''} ago`;
+};
 
 export default function ClientDashboard() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState('');
-  const [userId, setUserId] = useState('');
-  const [documents, setDocuments] = useState<any[]>([]);
-  const [consultations, setConsultations] = useState<any[]>([]);
-  const [insights, setInsights] = useState<any[]>([]);
-  const [recentActivities, setRecentActivities] = useState<any[]>([]);
+  const [documents, setDocuments] = useState<Document[]>([]);
+  const [consultations, setConsultations] = useState<ConsultationRequest[]>([]);
+  const [insights, setInsights] = useState<CaseInsight[]>([]);
+  const [recentActivities, setRecentActivities] = useState<Activity[]>([]);
 
   const stats = [
     { label: 'Documents', value: documents.length.toString(), icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
@@ -23,11 +44,7 @@ export default function ClientDashboard() {
     { label: 'Insights', value: insights.length.toString(), icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z' },
   ];
 
-  useEffect(() => {
-    fetchUserData();
-  }, []);
-
-  const fetchUserData = async () => {
+  const fetchUserData = useCallback(async () => {
     try {
       // Get current user
       const { data: { user } } = await supabase.auth.getUser();
@@ -36,8 +53,6 @@ export default function ClientDashboard() {
         router.push('/login');
         return;
       }
-
-      setUserId(user.id);
 
       // Get user profile
       const { data: profile } = await supabase
@@ -54,9 +69,8 @@ export default function ClientDashboard() {
       const { data: docsData } = await supabase
         .from('documents')
         .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false })
-        .limit(10);
+        .eq('uploaded_by', user.id)
+        .order('created_at', { ascending: false });
 
       if (docsData) {
         setDocuments(docsData);
@@ -85,7 +99,7 @@ export default function ClientDashboard() {
       }
 
       // Build recent activities from all data
-      const activities = [];
+      const activities: Activity[] = [];
       
       if (docsData && docsData.length > 0) {
         activities.push({
@@ -123,35 +137,27 @@ export default function ClientDashboard() {
       console.error('Error fetching user data:', error);
       setLoading(false);
     }
-  };
+  }, [router]);
 
-  const getRelativeTime = (timestamp: string) => {
-    const date = new Date(timestamp);
-    const now = new Date();
-    const diffInMs = now.getTime() - date.getTime();
-    const diffInMins = Math.floor(diffInMs / 60000);
-    const diffInHours = Math.floor(diffInMs / 3600000);
-    const diffInDays = Math.floor(diffInMs / 86400000);
-
-    if (diffInMins < 60) return `${diffInMins} min${diffInMins !== 1 ? 's' : ''} ago`;
-    if (diffInHours < 24) return `${diffInHours} hour${diffInHours !== 1 ? 's' : ''} ago`;
-    return `${diffInDays} day${diffInDays !== 1 ? 's' : ''} ago`;
-  };
+  useEffect(() => {
+    fetchUserData();
+  }, [fetchUserData]);
 
   const getStatusBadge = (status: string) => {
-    const badges: any = {
-      'pending': { text: 'Processing', class: 'bg-yellow-100 text-yellow-800' },
+    const badges: Record<string, { text: string; class: string }> = {
+      'pending': { text: 'Uploaded', class: 'bg-gray-100 text-gray-800' },
       'completed': { text: 'Analyzed', class: 'bg-green-100 text-green-800' },
-      'analyzing': { text: 'Processing', class: 'bg-yellow-100 text-yellow-800' },
+      'processing': { text: 'Processing', class: 'bg-yellow-100 text-yellow-800' },
+      'failed': { text: 'Failed', class: 'bg-red-100 text-red-800' },
     };
-    return badges[status] || { text: 'Analyzed', class: 'bg-green-100 text-green-800' };
+    return badges[status] || badges.pending;
   };
 
   if (loading) {
     return (
       <div className="flex min-h-screen bg-gray-50">
         <Sidebar role="client" />
-        <div className="flex-1 ml-64 flex items-center justify-center">
+        <div className="flex-1 min-w-0 md:ml-64 flex items-center justify-center">
           <div className="text-center">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black mx-auto mb-4"></div>
             <p className="text-gray-600">Loading...</p>
@@ -165,10 +171,10 @@ export default function ClientDashboard() {
     <div className="flex min-h-screen bg-gray-50">
       <Sidebar role="client" />
       
-      <div className="flex-1 ml-64">
+      <div className="flex-1 min-w-0 md:ml-64">
         <DashboardHeader userName={userName} />
         
-        <main className="p-8">
+        <main className="p-4 md:p-8">
           {/* Welcome Panel */}
           <section className="mb-8">
             <div className="bg-white rounded-lg border border-gray-200 p-6">
@@ -177,7 +183,7 @@ export default function ClientDashboard() {
                   <h2 className="text-2xl font-bold text-black mb-2">Welcome back, {userName}!</h2>
                   <p className="text-gray-600">Here&apos;s what&apos;s happening with your legal matters today.</p>
                 </div>
-                <div className="w-16 h-16 bg-black text-white rounded-full flex items-center justify-center text-2xl font-bold">
+                <div className="w-16 h-16 shrink-0 bg-black text-white rounded-full flex items-center justify-center text-2xl font-bold">
                   {userName.split(' ').map(n => n[0]).join('')}
                 </div>
               </div>
@@ -233,7 +239,7 @@ export default function ClientDashboard() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                 </svg>
                 <h3 className="font-semibold text-lg mb-1">Upload Document</h3>
-                <p className="text-gray-300 text-sm">Upload legal notices or judgments for AI analysis</p>
+                <p className="text-gray-300 text-sm">Store legal papers and pull out the key facts</p>
               </Link>
 
               <Link href="/client/lawyers" className="bg-white border-2 border-black text-black p-6 rounded-lg hover:bg-gray-50 transition-colors text-left block">
@@ -249,7 +255,7 @@ export default function ClientDashboard() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                 </svg>
                 <h3 className="font-semibold text-lg mb-1">View Insights</h3>
-                <p className="text-gray-600 text-sm">Check AI-generated case predictions</p>
+                <p className="text-gray-600 text-sm">See the key facts found in your documents</p>
               </Link>
             </div>
           </section>
@@ -260,8 +266,8 @@ export default function ClientDashboard() {
               <h2 className="text-xl font-bold text-black">Recent Documents</h2>
               <a href="/client/upload" className="text-black hover:underline text-sm font-medium">View All →</a>
             </div>
-            <div className="bg-white rounded-lg border border-gray-200 overflow-hidden">
-              <table className="w-full">
+            <div className="bg-white rounded-lg border border-gray-200 overflow-x-auto">
+              <table className="w-full min-w-[640px]">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
                     <th className="text-left py-3 px-6 text-sm font-semibold text-gray-700">Document Name</th>
@@ -274,11 +280,11 @@ export default function ClientDashboard() {
                 <tbody className="divide-y divide-gray-100">
                   {documents.length > 0 ? (
                     documents.slice(0, 3).map(doc => {
-                      const status = getStatusBadge(doc.status || 'completed');
+                      const status = getStatusBadge(doc.analysis_status);
                       return (
                         <tr key={doc.id} className="hover:bg-gray-50">
-                          <td className="py-4 px-6 text-gray-900">{doc.file_name}</td>
-                          <td className="py-4 px-6 text-gray-600">{doc.document_type || 'Document'}</td>
+                          <td className="py-4 px-6 text-gray-900">{doc.document_name}</td>
+                          <td className="py-4 px-6 text-gray-600 capitalize">{doc.document_type.replace('_', ' ')}</td>
                           <td className="py-4 px-6 text-gray-600">{new Date(doc.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
                           <td className="py-4 px-6">
                             <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${status.class}`}>
@@ -286,7 +292,12 @@ export default function ClientDashboard() {
                             </span>
                           </td>
                           <td className="py-4 px-6">
-                            <button className="text-black hover:underline text-sm font-medium">View</button>
+                            <button
+                              onClick={() => openFile('documents', doc.file_path).catch(e => alert(e.message))}
+                              className="text-black hover:underline text-sm font-medium"
+                            >
+                              View
+                            </button>
                           </td>
                         </tr>
                       );

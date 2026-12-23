@@ -4,13 +4,19 @@ This directory contains the database schema for Legal Connect.
 
 ## Setup Instructions
 
-1. **Go to your Supabase Dashboard**: https://supabase.com/dashboard/project/jlvbbvoebexfxkxnyjup
+1. **Go to your Supabase Dashboard**: https://supabase.com/dashboard
 
 2. **Navigate to SQL Editor**
 
 3. **Copy and paste the contents of `schema.sql`** into the SQL Editor
 
 4. **Run the SQL** to create all tables, indexes, RLS policies, and triggers
+
+Run `schema.sql` first, then `part2.sql`.
+
+## Verifying a lawyer
+
+New lawyers start as `pending` and are hidden from clients. After checking their Bar Council registration, open **Table Editor -> lawyer_profiles** and set `verification_status` to `verified`. If a lawyer later changes their bar number, they go back to `pending`.
 
 ## Database Structure
 
@@ -39,7 +45,7 @@ This directory contains the database schema for Legal Connect.
 
 Make sure `.env.local` contains:
 ```
-NEXT_PUBLIC_SUPABASE_URL=https://jlvbbvoebexfxkxnyjup.supabase.co
+NEXT_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 ```
 
@@ -48,5 +54,5 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
 After creating the schema, you can generate TypeScript types:
 
 ```bash
-npx supabase gen types typescript --project-id jlvbbvoebexfxkxnyjup > src/types/database.types.ts
+npx supabase gen types typescript --project-id your-project-id > src/types/database.types.ts
 ```

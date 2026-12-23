@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+!.env.example
+
+# machine learning: training data stays local (includes text from published judgments)
+/ml/data/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

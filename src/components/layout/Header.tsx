@@ -7,7 +7,7 @@ export function Header() {
       <div className="container mx-auto flex h-20 items-center justify-between px-4 md:px-6">
         <div className="flex items-center space-x-3">
           <Image 
-            src="/image.png" 
+            src="/logo.png" 
             alt="Legal Connect Logo" 
             width={45} 
             height={45}
@@ -19,20 +19,14 @@ export function Header() {
         </div>
         
         <nav className="hidden md:flex items-center space-x-8">
-          <Link href="#home" className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
+          <Link href="/#home" className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
             Home
           </Link>
-          <Link href="#features" className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
+          <Link href="/#features" className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
             Features
           </Link>
-          <Link href="#how-it-works" className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
+          <Link href="/#how-it-works" className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
             How It Works
-          </Link>
-          <Link href="#pricing" className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
-            Pricing
-          </Link>
-          <Link href="#contact" className="text-sm font-medium text-gray-300 hover:text-white transition-colors">
-            Contact
           </Link>
         </nav>
 

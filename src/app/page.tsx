@@ -9,7 +9,7 @@ export default function Home() {
       <Header />
       
       {/* Hero Section */}
-      <section id="home" className="relative bg-white py-20 md:py-32">
+      <section id="home" className="relative bg-white py-20 md:py-32 overflow-hidden">
         <div className="container mx-auto px-4 md:px-6">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div>
@@ -17,7 +17,7 @@ export default function Home() {
                 Simplifying Legal Research & Connecting Lawyers, Clients, and Researchers
               </h1>
               <p className="text-lg md:text-xl text-gray-600 mb-8">
-                AI-powered Legal Notice Analyzer, RAG Chatbot, and Case Prediction in One Platform
+                Understand legal documents, ask an AI assistant, and reach verified lawyers in one place
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link
@@ -34,7 +34,7 @@ export default function Home() {
                 </Link>
               </div>
             </div>
-            <div className="relative flex justify-center lg:justify-end">
+            <div className="relative flex justify-center lg:justify-end min-w-0">
               {/* Decorative Icons */}
               <div className="absolute -top-8 -left-8 w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center shadow-md z-10">
                 <svg className="w-8 h-8 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -54,12 +54,12 @@ export default function Home() {
               
               {/* Image with enhanced shadow and border */}
               <div className="flex-1 flex justify-center items-center relative">
-                <div className="relative w-96 h-96 lg:w-[720px] lg:h-[500px]">
+                <div className="relative w-full max-w-[720px] aspect-[4/3] lg:aspect-[36/25]">
                   {/* Main Portfolio Preview */}
                   <div className="absolute inset-0 bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden">
                     <Image
-                      src="/image copy.png"
-                      alt="Example Portfolio Preview"
+                      src="/hero.png"
+                      alt="Scales of justice and a gavel on a desk"
                       fill
                       className="object-contain rounded-2xl scale-118"
                     />
@@ -93,7 +93,7 @@ export default function Home() {
               </div>
               <h3 className="text-xl font-bold text-gray-900 mb-4">Legal Notice Analyzer</h3>
               <p className="text-gray-600">
-                Extracts and verifies critical details in notices automatically
+                Finds dates, deadlines, amounts and legal sections in your notices
               </p>
             </div>
 
@@ -106,7 +106,7 @@ export default function Home() {
               </div>
               <h3 className="text-xl font-bold text-gray-900 mb-4">AI-Powered Case Insights</h3>
               <p className="text-gray-600">
-                ML models predict case outcomes using past judgments
+                Summaries and key facts from your own documents
               </p>
             </div>
 
@@ -117,9 +117,9 @@ export default function Home() {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
                 </svg>
               </div>
-              <h3 className="text-xl font-bold text-gray-900 mb-4">RAG-Based Chatbot</h3>
+              <h3 className="text-xl font-bold text-gray-900 mb-4">Legal AI Assistant</h3>
               <p className="text-gray-600">
-                Answers judicial questions accurately with legal context
+                Answers legal questions in plain language
               </p>
             </div>
 
@@ -145,7 +145,7 @@ export default function Home() {
               </div>
               <h3 className="text-xl font-bold text-gray-900 mb-4">Multilingual Support</h3>
               <p className="text-gray-600">
-                Accessible in regional languages for inclusivity
+                Ask in and get answers in English, Hindi, Marathi or Gujarati
               </p>
             </div>
           </div>
@@ -187,7 +187,7 @@ export default function Home() {
                 AI Analysis
               </h3>
               <p className="text-gray-600">
-                NLP & ML models extract details and check legal accuracy automatically.
+                AI tools help you pull out the key details.
               </p>
             </div>
 
@@ -200,7 +200,7 @@ export default function Home() {
                 Insights & Recommendations
               </h3>
               <p className="text-gray-600">
-                Relevant cases, predicted outcomes, and legal guidance provided instantly.
+                See a plain summary, possible deadlines and the laws mentioned.
               </p>
             </div>
 
@@ -227,7 +227,7 @@ export default function Home() {
             Start your legal journey with Legal Connect today
           </h2>
           <p className="text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
-            Join thousands of lawyers, clients, and researchers who trust Legal Connect for their legal needs.
+            Free to join for clients, lawyers and researchers.
           </p>
           <Link
             href="/signup"

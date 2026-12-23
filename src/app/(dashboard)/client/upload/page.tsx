@@ -1,25 +1,81 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
 import { supabase } from '@/lib/supabase';
+import { openFile, postJson } from '@/lib/api';
+import { FILE_TYPES, MAX_FILE_SIZE, errorMessage, formatDate } from '@/lib/utils';
+import type { Document, DocumentType } from '@/types/database';
+
+interface UploadItem {
+  id: string;
+  name: string;
+  size: string;
+  status: 'uploading' | 'uploaded' | 'error';
+  error?: string;
+}
+
+const getDocumentType = (fileName: string): DocumentType => {
+  const lowerName = fileName.toLowerCase();
+  if (lowerName.includes('notice')) return 'legal_notice';
+  if (lowerName.includes('judgment') || lowerName.includes('court')) return 'judgment';
+  if (lowerName.includes('contract') || lowerName.includes('agreement')) return 'contract';
+  if (lowerName.includes('property')) return 'property';
+  return 'other';
+};
+
+const uploadDocument = async (file: File, userId: string) => {
+  const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
+  const contentType = FILE_TYPES[extension];
+  if (!contentType) throw new Error('Unsupported format. Use PDF, DOCX, JPG or PNG.');
+  if (file.size > MAX_FILE_SIZE) throw new Error('File is larger than 10MB.');
+
+  const filePath = `${userId}/${crypto.randomUUID()}.${extension}`;
+  const bucket = supabase.storage.from('documents');
+  const { error: uploadError } = await bucket.upload(filePath, file, { contentType });
+  if (uploadError) throw uploadError;
+
+  const { error: insertError } = await supabase.from('documents').insert({
+    uploaded_by: userId,
+    document_name: file.name,
+    document_type: getDocumentType(file.name),
+    file_path: filePath,
+    file_type: contentType,
+    file_size: file.size,
+  });
+  if (insertError) {
+    // Don't leave a file behind that no database row points to.
+    await bucket.remove([filePath]);
+    throw insertError;
+  }
+};
+
+const STATUS: Record<Document['analysis_status'], { text: string; style: string }> = {
+  pending: { text: 'Not analysed', style: 'bg-gray-100 text-gray-800' },
+  processing: { text: 'Analysing', style: 'bg-yellow-100 text-yellow-800' },
+  completed: { text: 'Analysed', style: 'bg-green-100 text-green-800' },
+  failed: { text: 'Failed', style: 'bg-red-100 text-red-800' },
+};
 
 export default function UploadDocumentPage() {
   const router = useRouter();
-  const [uploadedFiles, setUploadedFiles] = useState<any[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<UploadItem[]>([]);
   const [dragActive, setDragActive] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
   const [userName, setUserName] = useState('');
   const [userId, setUserId] = useState('');
+  const [documents, setDocuments] = useState<Document[]>([]);
+  const [analysing, setAnalysing] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    fetchUserData();
+  const fetchDocuments = useCallback(async () => {
+    const { data } = await supabase.from('documents').select('*').order('created_at', { ascending: false });
+    if (data) setDocuments(data);
   }, []);
 
-  const fetchUserData = async () => {
+  const fetchUserData = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
     
     if (!user) {
@@ -38,7 +94,12 @@ export default function UploadDocumentPage() {
     if (profile) {
       setUserName(profile.full_name || user.email?.split('@')[0] || 'User');
     }
-  };
+  }, [router]);
+
+  useEffect(() => {
+    fetchUserData();
+    fetchDocuments();
+  }, [fetchUserData, fetchDocuments]);
 
   const handleDrag = (e: React.DragEvent) => {
     e.preventDefault();
@@ -65,137 +126,76 @@ export default function UploadDocumentPage() {
     if (e.target.files && e.target.files[0]) {
       handleFiles(e.target.files);
     }
+    // Lets the same file be chosen again after an error.
+    e.target.value = '';
+  };
+
+  const analyse = async (doc: Document) => {
+    setAnalysing(doc.id);
+    setActionError(null);
+    try {
+      await postJson('/api/analyze', { documentId: doc.id });
+      router.push('/client/insights');
+    } catch (error) {
+      setActionError(errorMessage(error, 'The document could not be analysed.'));
+      await fetchDocuments();
+    } finally {
+      setAnalysing(null);
+    }
+  };
+
+  const deleteDocument = async (doc: Document) => {
+    if (!confirm(`Delete "${doc.document_name}" and its analysis?`)) return;
+    setActionError(null);
+    const { error } = await supabase.from('documents').delete().eq('id', doc.id);
+    if (error) {
+      setActionError('The document was not deleted. Please try again.');
+      return;
+    }
+    await supabase.storage.from('documents').remove([doc.file_path]);
+    await fetchDocuments();
   };
 
   const handleFiles = async (files: FileList) => {
     if (!userId) return;
 
     const newFiles = Array.from(files).map(file => ({
-      id: Date.now() + Math.random(),
-      name: file.name,
-      size: (file.size / 1024).toFixed(2) + ' KB',
-      type: file.type,
-      status: 'uploading',
-      progress: 0,
-      file: file,
+      file,
+      item: {
+        id: crypto.randomUUID(),
+        name: file.name,
+        size: (file.size / 1024).toFixed(2) + ' KB',
+        status: 'uploading',
+      } as UploadItem,
     }));
 
-    setUploadedFiles(prev => [...prev, ...newFiles]);
+    setUploadedFiles(prev => [...prev, ...newFiles.map(f => f.item)]);
 
-    // Upload files to Supabase
-    for (const fileData of newFiles) {
+    for (const { file, item } of newFiles) {
+      let result: Partial<UploadItem>;
       try {
-        // Simulate upload progress
-        const progressInterval = setInterval(() => {
-          setUploadedFiles(prev =>
-            prev.map(f =>
-              f.id === fileData.id && f.progress < 90
-                ? { ...f, progress: f.progress + 10 }
-                : f
-            )
-          );
-        }, 200);
-
-        // Insert document metadata to database
-        const { data: docData, error } = await supabase
-          .from('documents')
-          .insert({
-            uploaded_by: userId,
-            document_name: fileData.file.name,
-            file_size: fileData.file.size,
-            document_type: getDocumentType(fileData.file.name),
-            file_url: 'dummy_url_for_now', // Actual upload to storage needed later
-            analysis_status: 'pending',
-          })
-          .select()
-          .single();
-
-        clearInterval(progressInterval);
-
-        if (error) throw error;
-
-        setUploadedFiles(prev =>
-          prev.map(f =>
-            f.id === fileData.id 
-              ? { ...f, status: 'uploaded', progress: 100, dbId: docData.id } 
-              : f
-          )
-        );
+        await uploadDocument(file, userId);
+        result = { status: 'uploaded' };
       } catch (error) {
         console.error('Error uploading file:', error);
-        setUploadedFiles(prev =>
-          prev.map(f =>
-            f.id === fileData.id ? { ...f, status: 'error', progress: 0 } : f
-          )
-        );
+        result = { status: 'error', error: errorMessage(error, 'Upload failed. Please try again.') };
       }
+      setUploadedFiles(prev => prev.map(f => (f.id === item.id ? { ...f, ...result } : f)));
     }
-  };
-
-  const getDocumentType = (fileName: string) => {
-    const lowerName = fileName.toLowerCase();
-    if (lowerName.includes('notice')) return 'legal_notice';
-    if (lowerName.includes('judgment') || lowerName.includes('court')) return 'judgment';
-    if (lowerName.includes('contract') || lowerName.includes('agreement')) return 'contract';
-    if (lowerName.includes('property')) return 'evidence';
-    return 'other';
-  };
-
-  const analyzeDocument = async (fileId: number, dbId: string) => {
-    if (!dbId) return;
-    
-    setAnalyzing(true);
-    setUploadedFiles(prev =>
-      prev.map(f => (f.id === fileId ? { ...f, status: 'analyzing' } : f))
-    );
-
-    try {
-      // Update document status to analyzing
-      await supabase
-        .from('documents')
-        .update({ status: 'analyzing' })
-        .eq('id', dbId);
-
-      // Simulate analysis (in production, this would call your AI service)
-      setTimeout(async () => {
-        // Update to completed
-        await supabase
-          .from('documents')
-          .update({ status: 'completed' })
-          .eq('id', dbId);
-
-        // Create a case insight (simulated)
-        await supabase
-          .from('case_insights')
-          .insert({
-            user_id: userId,
-            document_id: dbId,
-            prediction_summary: 'Analysis completed successfully',
-            confidence_score: 85,
-          });
-
-        setUploadedFiles(prev =>
-          prev.map(f => (f.id === fileId ? { ...f, status: 'analyzed' } : f))
-        );
-        setAnalyzing(false);
-      }, 3000);
-    } catch (error) {
-      console.error('Error analyzing document:', error);
-      setAnalyzing(false);
-    }
+    await fetchDocuments();
   };
 
   return (
     <div className="flex min-h-screen bg-gray-50">
       <Sidebar role="client" />
       
-      <div className="flex-1 ml-64">
+      <div className="flex-1 min-w-0 md:ml-64">
         <DashboardHeader userName={userName} />
         
-        <main className="p-8">
+        <main className="p-4 md:p-8">
           <div className="mb-6">
             <h1 className="text-3xl font-bold text-black mb-2">Upload Documents</h1>
-            <p className="text-gray-600">Upload legal notices, judgments, or related documents for AI-based analysis</p>
+            <p className="text-gray-600">Upload legal notices, judgments, or related documents then pull out the key facts</p>
           </div>
 
           {/* Upload Section */}
@@ -249,10 +249,51 @@ export default function UploadDocumentPage() {
             </div>
           </section>
 
+          {actionError && (
+            <p role="alert" className="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">{actionError}</p>
+          )}
+
+          {/* Stored documents */}
+          {documents.length > 0 && (
+            <section className="mb-8">
+              <h2 className="text-xl font-bold text-black mb-4">Your Documents</h2>
+              <ul className="space-y-3">
+                {documents.map(doc => {
+                  const canAnalyse = /\.(pdf|docx)$/.test(doc.file_path);
+                  return (
+                    <li key={doc.id} className="bg-white rounded-lg border border-gray-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-gray-900 break-words">{doc.document_name}</p>
+                        <p className="text-sm text-gray-500">
+                          {formatDate(doc.created_at)}{' '}
+                          <span className={`ml-2 px-2 py-0.5 rounded-full text-xs font-medium ${STATUS[doc.analysis_status].style}`}>{STATUS[doc.analysis_status].text}</span>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-4 text-sm font-medium">
+                        <button onClick={() => openFile('documents', doc.file_path).catch(e => setActionError(e.message))} className="text-black hover:underline">View</button>
+                        <button onClick={() => deleteDocument(doc)} className="text-red-600 hover:underline">Delete</button>
+                        {canAnalyse && (
+                          <button
+                            onClick={() => analyse(doc)}
+                            disabled={analysing !== null}
+                            className="bg-black text-white px-4 py-2 rounded-lg hover:bg-gray-800 disabled:opacity-50"
+                          >
+                            {analysing === doc.id ? 'Analysing...' : doc.analysis_status === 'completed' ? 'Analyse again' : 'Analyse document'}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="text-xs text-gray-500 mt-3">Analysis may send the document&apos;s text to our AI provider for a summary. Images are stored but can&apos;t be analysed.</p>
+            </section>
+          )}
+
           {/* Uploaded Files */}
           {uploadedFiles.length > 0 && (
             <section>
-              <h2 className="text-xl font-bold text-black mb-4">Uploaded Files</h2>
+              <h2 className="text-xl font-bold text-black mb-4">Just uploaded</h2>
               <div className="space-y-4">
                 {uploadedFiles.map(file => (
                   <div key={file.id} className="bg-white rounded-lg border border-gray-200 p-4">
@@ -267,32 +308,19 @@ export default function UploadDocumentPage() {
                         </div>
                       </div>
                       <div className="flex items-center space-x-3">
+                        {file.status === 'uploading' && (
+                          <span className="text-sm text-gray-600 font-medium">Uploading...</span>
+                        )}
                         {file.status === 'uploaded' && (
-                          <button
-                            onClick={() => analyzeDocument(file.id, file.dbId)}
-                            className="bg-black text-white px-4 py-2 rounded-lg hover:bg-gray-800 transition-colors text-sm"
-                          >
-                            Analyze Document
-                          </button>
-                        )}
-                        {file.status === 'analyzing' && (
-                          <span className="text-sm text-yellow-600 font-medium">Analyzing...</span>
-                        )}
-                        {file.status === 'analyzed' && (
                           <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-green-100 text-green-800">
-                            ✓ Analyzed
+                            ✓ Uploaded
                           </span>
+                        )}
+                        {file.status === 'error' && (
+                          <span role="alert" className="text-sm text-red-600 font-medium">{file.error}</span>
                         )}
                       </div>
                     </div>
-                    {file.status === 'uploading' && (
-                      <div className="w-full bg-gray-200 rounded-full h-2">
-                        <div
-                          className="bg-black h-2 rounded-full transition-all duration-300"
-                          style={{ width: `${file.progress}%` }}
-                        />
-                      </div>
-                    )}
                   </div>
                 ))}
               </div>

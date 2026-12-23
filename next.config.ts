@@ -1,16 +1,21 @@
-import path from 'path';
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  devIndicators: {
-    appIsrStatus: false,
-    buildActivity: false,
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+          { key: "Strict-Transport-Security", value: "max-age=31536000" },
+        ],
+      },
+    ];
   },
-  // Limit Turbopack's workspace root to the project directory so it
-  // doesn't traverse parent directories (avoids macOS permission errors).
-  turbopack: {
-    root: path.resolve(__dirname)
-  }
 };
 
 export default nextConfig;

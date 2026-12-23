@@ -4,30 +4,41 @@
   "private": true,
   "scripts": {
     "dev": "next dev --turbopack",
-  "dev:all": "concurrently \"node start-flask.mjs\" \"npm run dev\"",
-    "start:all": "./start-all.sh",
     "build": "next build --turbopack",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint src",
+    "test": "node --test tests/extract.test.mjs tests/database.test.mjs"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.75.0",
     "clsx": "^2.1.1",
-    "next": "15.5.5",
+    "mammoth": "^1.13.1",
+    "next": "15.5.31",
     "react": "19.1.0",
     "react-dom": "19.1.0",
-    "tailwind-merge": "^3.3.1"
+    "tailwind-merge": "^3.3.1",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@eslint/eslintrc": "^3",
-    "@tailwindcss/postcss": "^4",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "concurrently": "^9.2.1",
     "eslint": "^9",
-    "eslint-config-next": "15.5.5",
-    "tailwindcss": "^4",
+    "eslint-config-next": "15.5.31",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "$postcss"
+    }
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }

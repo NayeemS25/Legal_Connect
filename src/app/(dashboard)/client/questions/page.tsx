@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation';
 import { Sidebar } from '@/components/dashboard/Sidebar';
 import { DashboardHeader } from '@/components/dashboard/DashboardHeader';
 import { supabase } from '@/lib/supabase';
+import { postJson } from '@/lib/api';
+import { errorMessage } from '@/lib/utils';
+import type { Document } from '@/types/database';
 
 interface Message {
   id: string;
@@ -15,28 +18,28 @@ interface Message {
   document_name?: string;
 }
 
-interface LegalQuestion {
+interface QuestionRow {
   id: string;
   question: string;
   ai_answer: string | null;
   document_id: string | null;
   created_at: string;
-  documents?: {
-    document_name: string;
-  } | null;
+  // A to-one join: an object at runtime, but typed as an array without generated types.
+  documents: { document_name: string } | { document_name: string }[] | null;
 }
+
+type DocumentOption = Pick<Document, 'id' | 'document_name' | 'document_type' | 'created_at'>;
 
 export default function QuestionsPage() {
   const router = useRouter();
-  const [userId, setUserId] = useState<string>('');
   const [userName, setUserName] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
-  const [sessionId] = useState(() => crypto.randomUUID());
+  const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
   const [selectedDocument, setSelectedDocument] = useState<string | null>(null);
-  const [documents, setDocuments] = useState<any[]>([]);
+  const [documents, setDocuments] = useState<DocumentOption[]>([]);
   const [showDocumentPicker, setShowDocumentPicker] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -57,7 +60,6 @@ export default function QuestionsPage() {
         return;
       }
 
-      setUserId(user.id);
       await fetchUserData(user.id);
       await fetchQuestionHistory(user.id);
       await fetchDocuments(user.id);
@@ -81,8 +83,8 @@ export default function QuestionsPage() {
       if (data) {
         setUserName(data.full_name);
       }
-    } catch (error: any) {
-      console.error('Error fetching user data:', error?.message || error);
+    } catch (error) {
+      console.error('Error fetching user data:', error);
     }
   }
 
@@ -102,7 +104,7 @@ export default function QuestionsPage() {
           )
         `)
         .eq('user_id', id)
-        .order('created_at', { ascending: true })
+        .order('created_at', { ascending: false })
         .limit(50);
 
       if (error) {
@@ -113,7 +115,8 @@ export default function QuestionsPage() {
       }
 
       const formattedMessages: Message[] = [];
-      (data || []).forEach((q: any) => {
+      (data || []).reverse().forEach((q: QuestionRow) => {
+        const attached = Array.isArray(q.documents) ? q.documents[0] : q.documents;
         // User message
         formattedMessages.push({
           id: `${q.id}-user`,
@@ -121,7 +124,7 @@ export default function QuestionsPage() {
           content: q.question,
           timestamp: new Date(q.created_at),
           document_id: q.document_id || undefined,
-          document_name: q.documents?.document_name,
+          document_name: attached?.document_name,
         });
 
         // AI response
@@ -157,8 +160,8 @@ export default function QuestionsPage() {
         return;
       }
       setDocuments(data || []);
-    } catch (error: any) {
-      console.error('Error fetching documents:', error?.message || error);
+    } catch (error) {
+      console.error('Error fetching documents:', error);
       setDocuments([]);
     }
   }
@@ -184,76 +187,25 @@ export default function QuestionsPage() {
     setMessages((prev) => [...prev, tempUserMessage]);
 
     try {
-      // Save question to database
-      const { data: questionData, error: questionError } = await supabase
-        .from('legal_questions')
-        .insert({
-          user_id: userId,
-          question: userMessage,
-          document_id: selectedDocument,
-          session_id: sessionId,
-        })
-        .select()
-        .single();
-
-      if (questionError) throw questionError;
-
-      // Simulate AI processing (replace with actual RAG implementation)
-      await new Promise(resolve => setTimeout(resolve, 1500));
-
-      // Generate AI response (this is a simulation - replace with actual AI service)
-      const aiResponse = await generateAIResponse(userMessage, selectedDocument);
-
-      // Update question with AI answer
-      const { error: updateError } = await supabase
-        .from('legal_questions')
-        .update({ ai_answer: aiResponse })
-        .eq('id', questionData.id);
-
-      if (updateError) throw updateError;
-
-      // Add AI response to UI
-      const aiMessage: Message = {
-        id: `${questionData.id}-ai`,
-        type: 'ai',
-        content: aiResponse,
-        timestamp: new Date(),
-      };
-      setMessages((prev) => [...prev, aiMessage]);
+      const { id, answer } = await postJson<{ id: string; answer: string }>('/api/chat', {
+        question: userMessage,
+        sessionId,
+        documentId: selectedDocument,
+      });
+      setMessages((prev) => [...prev, { id: `${id}-ai`, type: 'ai', content: answer, timestamp: new Date() }]);
 
       // Clear document selection
       setSelectedDocument(null);
       setShowDocumentPicker(false);
-    } catch (error: any) {
-      console.error('Error sending message:', error?.message || error);
-      alert(`Failed to send message: ${error?.message || 'Please try again'}`);
+    } catch (error) {
+      console.error('Error sending message:', error);
+      alert(errorMessage(error, 'Your question was not sent. Please try again.'));
+      setInputMessage(userMessage);
       // Remove the temporary user message on error
       setMessages((prev) => prev.filter((m) => m.id !== tempUserMessage.id));
     } finally {
       setIsSending(false);
     }
-  }
-
-  async function generateAIResponse(question: string, documentId: string | null): Promise<string> {
-    const lowerQuestion = question.toLowerCase();
-    
-    if (lowerQuestion.includes('ipc 26')) {
-      return "IPC Section 32 states that words referring to acts also include illegal omissions, meaning failure to act can be treated as an offense under the Code.";
-    }
-
-    // This is a simulation. In production, replace with actual RAG-based AI service
-    // that fetches relevant information from your legal database and past cases
-    
-    const responses = [
-      `Based on legal precedents and current laws, ${question.toLowerCase()} typically involves several considerations:\n\n1. **Legal Framework**: The relevant statutes and regulations that apply to this matter.\n\n2. **Case Precedents**: Similar cases have established important principles that may affect your situation.\n\n3. **Recommended Action**: It's advisable to consult with a qualified lawyer for personalized guidance specific to your circumstances.\n\nWould you like me to connect you with a lawyer specialized in this area?`,
-      
-      `Regarding your question about ${question.toLowerCase()}, here's what I found:\n\n**Key Legal Points:**\n- This matter falls under specific legal provisions that require careful consideration.\n- Past judgments suggest that outcomes depend on the specific facts of each case.\n- Documentation and evidence play a crucial role in such matters.\n\n**Next Steps:**\n- Gather all relevant documents and evidence.\n- Consider consulting with a legal expert for a detailed analysis.\n- Review any applicable deadlines or time-sensitive requirements.\n\nWould you like me to help you find a lawyer who specializes in this area?`,
-      
-      `Thank you for your question. Based on my analysis:\n\n**Legal Context:**\n${documentId ? '- I\'ve reviewed the document you attached for context.\n' : ''}- This type of legal query involves multiple factors that need professional evaluation.\n- The law in this area has evolved with recent judicial interpretations.\n\n**General Guidance:**\n- Each case is unique and requires individual assessment.\n- Timing can be critical in legal matters.\n- Professional legal counsel is strongly recommended.\n\nIf you need more detailed advice, I can connect you with an experienced lawyer. Would you like me to do that?`,
-    ];
-
-    // Random selection for simulation
-    return responses[Math.floor(Math.random() * responses.length)];
   }
 
   async function handleEscalateToLawyer() {
@@ -268,12 +220,13 @@ export default function QuestionsPage() {
 
   function handleNewChat() {
     if (messages.length > 0) {
-      const confirmNew = confirm('Start a new chat? Your current conversation will be cleared.');
+      const confirmNew = confirm('Start a new chat?');
       if (!confirmNew) return;
     }
     
     // Clear messages and reset state
     setMessages([]);
+    setSessionId(crypto.randomUUID());
     setInputMessage('');
     setSelectedDocument(null);
     setShowDocumentPicker(false);
@@ -290,7 +243,7 @@ export default function QuestionsPage() {
     return (
       <div className="flex min-h-screen bg-gray-50">
         <Sidebar role="client" />
-        <div className="flex-1 ml-64">
+        <div className="flex-1 min-w-0 md:ml-64">
           <DashboardHeader userName={userName} />
           <div className="flex items-center justify-center h-[calc(100vh-80px)]">
             <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-black"></div>
@@ -303,18 +256,18 @@ export default function QuestionsPage() {
   return (
     <div className="flex min-h-screen bg-gray-50">
       <Sidebar role="client" />
-      <div className="flex-1 ml-64 flex flex-col h-screen">
+      <div className="flex-1 min-w-0 md:ml-64 flex flex-col h-screen">
         <DashboardHeader userName={userName} />
       
       <div className="flex-1 flex flex-col bg-gray-50 overflow-hidden">
         {/* Chat Header */}
-        <div className="bg-white border-b px-6 py-4">
-          <div className="flex items-center justify-between">
+        <div className="bg-white border-b border-gray-200 px-4 md:px-6 py-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
               <h1 className="text-2xl font-bold text-black">Legal Assistant</h1>
-              <p className="text-black text-sm">Ask any legal question and get instant AI-powered answers</p>
+              <p className="text-black text-sm">General legal information from an AI, not legal advice. Answers can be wrong.</p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-3 shrink-0">
               <button
                 onClick={handleNewChat}
                 className="px-4 py-2 bg-white border-2 border-black text-black rounded-lg hover:bg-gray-100 transition-colors flex items-center gap-2"
@@ -429,6 +382,9 @@ export default function QuestionsPage() {
 
         {/* Input Area */}
         <div className="bg-white border-t px-6 py-4">
+          <p className="text-xs text-gray-500 mb-2">
+            Your question and any attached document are sent to our AI provider. Leave out names, ID numbers and other private details.
+          </p>
           {/* Document Picker */}
           {showDocumentPicker && (
             <div className="mb-4 p-4 bg-gray-50 rounded-lg">
@@ -521,8 +477,9 @@ export default function QuestionsPage() {
                 value={inputMessage}
                 onChange={(e) => setInputMessage(e.target.value)}
                 onKeyPress={handleKeyPress}
-                placeholder="Ask your legal question here..."
-                className="w-full px-4 py-3 pr-12 border border-gray-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-black text-black bg-white placeholder:text-gray-500"
+                aria-label="Your question"
+                placeholder="Ask a question"
+                className="w-full px-4 py-3 border border-gray-300 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-black text-black bg-white placeholder:text-gray-500"
                 rows={1}
                 style={{ minHeight: '48px', maxHeight: '120px', color: '#000000' }}
                 disabled={isSending}
@@ -531,6 +488,7 @@ export default function QuestionsPage() {
 
             <button
               onClick={handleSendMessage}
+              aria-label="Send question"
               disabled={!inputMessage.trim() || isSending}
               className="flex-shrink-0 p-3 bg-black text-white rounded-lg hover:bg-gray-800 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
             >
