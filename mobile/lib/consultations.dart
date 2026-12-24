@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core.dart';
 import 'lawyer_search.dart';
@@ -106,8 +107,12 @@ class _ConsultationPageState extends State<ConsultationPage> {
   bool loaded = false;
   Object? error;
   bool sending = false;
-  bool polling = false;
+  bool loading = false;
+  bool loadAgain = false;
+  bool live = false;
+  DateTime lastLoad = DateTime.now();
   late final Timer timer;
+  late final RealtimeChannel channel;
 
   bool get isClient => widget.viewer == 'client';
   String get status => item!['status'] as String;
@@ -117,23 +122,57 @@ class _ConsultationPageState extends State<ConsultationPage> {
   void initState() {
     super.initState();
     load();
+    // Supabase Realtime (a WebSocket) says when a new message arrives.
+    channel = db
+        .channel('messages:${widget.id}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'messages',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'consultation_id', value: widget.id),
+          callback: (_) => load(),
+        )
+        .onSystemEvents((payload) {
+          if (payload is! Map || payload['extension'] != 'postgres_changes') return;
+          live = payload['status'] == 'ok';
+          if (live) load(); // catches anything sent while disconnected
+        })
+        .subscribe((status, _) {
+          if (status != RealtimeSubscribeStatus.subscribed) live = false;
+        });
+    // Backup: check every 5 seconds without Realtime, every 30 with it.
+    // A waiting request is always checked every 5 seconds for the answer.
     timer = Timer.periodic(const Duration(seconds: 5), (_) {
       final active = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-      if (active && loaded && error == null && item != null && (status == 'accepted' || status == 'pending')) load(quiet: true);
+      if (!active || loading || !loaded || error != null || item == null) return;
+      final wait = status == 'accepted' && live ? 30 : 4;
+      if ((status == 'accepted' || status == 'pending') && DateTime.now().difference(lastLoad).inSeconds >= wait) load();
     });
   }
 
   @override
   void dispose() {
     timer.cancel();
+    db.removeChannel(channel);
     draft.dispose();
     scroll.dispose();
     super.dispose();
   }
 
-  Future<void> load({bool quiet = false}) async {
-    if (quiet && polling) return;
-    polling = true;
+  Future<void> load() async {
+    // A message that arrives during a load is picked up by one more load.
+    loadAgain = true;
+    if (loading) return;
+    loading = true;
+    while (loadAgain && mounted) {
+      loadAgain = false;
+      lastLoad = DateTime.now();
+      await loadOnce();
+    }
+    loading = false;
+  }
+
+  Future<void> loadOnce() async {
     try {
       final row = await db.from('consultation_details').select().eq('id', widget.id).maybeSingle();
       final rows = row == null ? <Json>[] : await db.from('messages').select().eq('consultation_id', widget.id).order('created_at').limit(200);
@@ -152,8 +191,6 @@ class _ConsultationPageState extends State<ConsultationPage> {
       if (unread.isNotEmpty) await db.from('messages').update({'read': true}).inFilter('id', unread);
     } catch (cause) {
       if (mounted && !loaded) setState(() => error = cause);
-    } finally {
-      polling = false;
     }
   }
 

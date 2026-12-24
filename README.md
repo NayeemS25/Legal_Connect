@@ -13,7 +13,7 @@ Helps people in India understand legal documents and reach verified lawyers. Bui
 Needs Node.js 22.18 or newer.
 
 1. `npm install`
-2. Create a project at [supabase.com](https://supabase.com). In **SQL Editor**, run `database/schema.sql`, then `part2.sql`, then `part3.sql`. For test data, see `demo_lawyers.sql` in `database/README.md`.
+2. Create a project at [supabase.com](https://supabase.com). In **SQL Editor**, run `database/schema.sql`, then `part2.sql`, `part3.sql` and `part4.sql`. For test data, see `demo_lawyers.sql` in `database/README.md`.
 3. Copy `.env.example` to `.env.local` and fill in the two Supabase values.
 4. In Supabase, open **Authentication -> URL Configuration**. Set **Site URL** to your address (such as `http://localhost:3000`) and add the same address followed by `/**` to **Redirect URLs**.
 5. `npm run dev`

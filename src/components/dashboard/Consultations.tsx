@@ -256,27 +256,63 @@ function MessageThread({ consultation, viewer, userId }: Omit<ModalProps, 'onCha
   const listRef = useRef<HTMLDivElement>(null);
   const isOpen = consultation.status === 'accepted';
 
+  const loading = useRef(false);
+  const loadAgain = useRef(false);
+  const lastLoad = useRef(0);
+
   const load = useCallback(async () => {
-    const { data } = await supabase
-      .from('messages')
-      .select('*')
-      .eq('consultation_id', consultation.id)
-      .order('created_at', { ascending: false })
-      .limit(200);
-    if (!data) return;
-    setMessages(data.reverse());
-    const unread = data.filter(m => m.receiver_id === userId && !m.read).map(m => m.id);
-    if (unread.length) await supabase.from('messages').update({ read: true }).in('id', unread);
+    // A message that arrives during a load is picked up by one more load.
+    loadAgain.current = true;
+    if (loading.current) return;
+    loading.current = true;
+    try {
+      while (loadAgain.current) {
+        loadAgain.current = false;
+        lastLoad.current = Date.now();
+        const { data } = await supabase
+          .from('messages')
+          .select('*')
+          .eq('consultation_id', consultation.id)
+          .order('created_at', { ascending: false })
+          .limit(200);
+        if (!data) continue;
+        setMessages(data.reverse());
+        const unread = data.filter(m => m.receiver_id === userId && !m.read).map(m => m.id);
+        if (unread.length) await supabase.from('messages').update({ read: true }).in('id', unread);
+      }
+    } finally {
+      loading.current = false;
+    }
   }, [consultation.id, userId]);
 
   useEffect(() => {
     load();
     if (!isOpen) return;
+
+    // Supabase Realtime (a WebSocket) says when a new message arrives.
+    let live = false;
+    const channel = supabase
+      .channel(`messages:${consultation.id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `consultation_id=eq.${consultation.id}` }, () => load())
+      .on('system', {}, payload => {
+        if (payload.extension !== 'postgres_changes') return;
+        live = payload.status === 'ok';
+        if (live) load(); // catches anything sent while disconnected
+      })
+      .subscribe(status => {
+        if (status !== 'SUBSCRIBED') live = false;
+      });
+
+    // Backup: check every 5 seconds without Realtime, every 30 with it.
     const timer = setInterval(() => {
-      if (!document.hidden) load();
+      if (!document.hidden && Date.now() - lastLoad.current >= (live ? 30_000 : 4_000)) load();
     }, 5_000);
-    return () => clearInterval(timer);
-  }, [load, isOpen]);
+
+    return () => {
+      clearInterval(timer);
+      supabase.removeChannel(channel);
+    };
+  }, [load, isOpen, consultation.id]);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
